@@ -26,16 +26,16 @@ function downloadDraft() {
   queue.then(()=>{
     const state=draft();
     const items=data.items.filter(v=>state.picks[v.id]?.decision || state.picks[v.id]?.note)
-      .map(v=>({id:v.id,code:v.code,title:v.title,...state.picks[v.id]}));
-    const blob=new Blob([JSON.stringify({family:"BANK",finished:state.finished,items},null,2)],{type:"application/json"});
+      .map(v=>({id:v.id,family:v.section,folder:v.group,code:v.code,title:v.title,...state.picks[v.id]}));
+    const blob=new Blob([JSON.stringify({catalog:"Keterimon",finished:state.finished,items},null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
-    const link=element("a");link.href=url;link.download="BANK-review.json";link.click();
+    const link=element("a");link.href=url;link.download="Keterimon-review.json";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }).catch(error=>status(error.message));
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=all-20261129").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
@@ -75,12 +75,14 @@ function save(v) {
              err => {if(version===revision) status(err.message+" · אפשר לסמן שוב כדי לנסות שנית.");});
 }
 function choose(v,d) {
-  pending(); data.picks[v.id]={...mark(v),decision:d}; data.finished=false;
+  pending();
   const all=listed();
   const index=all.findIndex(item=>item.id===v.id);
+  data.picks[v.id]={...mark(v),decision:d}; data.finished=false;
   save(v);
-  if(d && index>=0 && index<all.length-1) go(all[index+1].id,true);
-  else {renderCard(); populate();}
+  const next=d && index>=0 ? all.slice(index+1).find(item=>!mark(item).decision) : null;
+  if(next) go(next.id,true);
+  else {renderCard(); populate();status(d ? "הבחירה נשמרת. הגעת לסוף התיקייה." : "הסימון בוטל.");}
 }
 function sectionItems() {return data.items.filter(v=>v.section===section && (!folder || v.group===folder));}
 function listed() {
@@ -141,6 +143,7 @@ function renderCard() {
   const photoButton=button("",()=>{el("zoomImage").src=photo.src;el("zoomImage").alt=v.title+" · "+photo.label;el("zoom").showModal();},"openphoto");
   photoButton.setAttribute("aria-label","הגדלת תמונה · "+photo.label);
   const im=element("img");im.src=photo.src;im.alt=v.title+" · "+photo.label;
+  if(photo.label==="אין תמונה") stage.append(element("p","missing-photo","לא נמצאה תמונה לתיקייה הזאת"));
   im.onerror=()=>stage.replaceChildren(element("p","blurb","אין תצוגה זמינה לקובץ הזה."));
   photoButton.append(im); stage.append(photoButton);
   const body=element("div","body");
@@ -188,6 +191,7 @@ async function boot() {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;
       const b=button(`${label} (${n})`,()=>{
         pending();section=id;folder="";el("search").value="";el("undecided").checked=false;
+        el("familyTitle").textContent=label;
         el("groups").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.section===section)));
         go(sectionItems()[0]?.id);
       });

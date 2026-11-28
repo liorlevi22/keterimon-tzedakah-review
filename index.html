@@ -111,6 +111,7 @@ header{display:flex;flex-direction:row;align-items:baseline;gap:16px;flex-wrap:w
 header h1{font-size:clamp(32px,5vw,58px);line-height:1.1;margin:0;letter-spacing:-.045em}
 .brand{font-size:17px;font-weight:bold;color:#76563d}
 .groups,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bank .groups{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:6px}.bank .groups button{flex:0 0 auto;white-space:nowrap}
 .groups button,.tools input:not([type=checkbox]),.tools select,#finish{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 12px;border-radius:7px}
 .groups button,#finish{cursor:pointer}.groups button[aria-pressed=true]{background:#5b4635;color:#fffdf8;border-color:#5b4635}
 .tools input:not([type=checkbox]){width:min(255px,100%)} .tools select{width:min(235px,100%)}
@@ -118,6 +119,7 @@ header h1{font-size:clamp(32px,5vw,58px);line-height:1.1;margin:0;letter-spacing
 .gallery{min-width:0;overflow:hidden}.stage{min-height:0;height:auto;aspect-ratio:1.18;background:#e5ddd1;position:relative;overflow:hidden}
 .openphoto{border:0;background:none;cursor:zoom-in;display:block;padding:0;width:100%;height:100%;position:absolute;inset:0}
 .stage img{display:block;width:100%;height:100%;object-fit:contain;max-height:100%}
+.missing-photo{position:absolute;z-index:2;bottom:18px;inset-inline:0;text-align:center;color:#42392f;pointer-events:none}
 .tabs{margin:0;padding:8px;background:#f0e9dd}.body{padding:20px;min-width:0}
 .model-title{margin:8px 0;font-size:30px;line-height:1.16}
 .vid{display:flex;justify-content:space-between}.blurb{min-height:2.8em;line-height:1.5}
@@ -151,7 +153,7 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 }
 </style><body class="bank">
 <main class="wrap">
-<header><span class="brand">אהבתיה</span><h1>קופות צדקה</h1></header>
+<header><span class="brand">אהבתיה</span><h1 id="familyTitle">קופות צדקה</h1></header>
 <nav id="groups" class="groups" aria-label="קבוצות דגמים"></nav>
 <div class="tools"><input id="search" type="search" aria-label="חיפוש לפי שם או קוד" placeholder="חיפוש לפי שם או קוד">
 <select id="folder" aria-label="בחירת תיקייה"></select><select id="jump" aria-label="בחירת דגם"></select><label><input type="checkbox" id="undecided"> טרם סומנו</label></div>
@@ -164,4 +166,4 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 <p class="blurb">הטיוטה נשמרת בדפדפן הזה. אפשר להוריד את הבחירות כקובץ ולהעביר את הסיכום.</p>
 </main>
 <dialog id="zoom"><button type="button" id="closeZoom">סגירה</button><img id="zoomImage" alt=""></dialog>
-<script src="./app.js" defer></script></body></html>
+<script src="./app.js?v=all-20261129" defer></script></body></html>
