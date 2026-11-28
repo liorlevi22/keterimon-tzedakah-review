@@ -187,6 +187,7 @@ async function boot() {
   try {
     const [catalog,draft]=await Promise.all([request("/api/catalog"),request("/api/draft")]);
     Object.assign(data,catalog,draft);
+    if(!data.sections[section]) section=Object.keys(data.sections)[0];
     for (const [id,label] of Object.entries(data.sections)) {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;
       const b=button(`${label} (${n})`,()=>{
