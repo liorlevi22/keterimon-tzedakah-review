@@ -3,6 +3,7 @@ const el = (id) => document.getElementById(id);
 const labels = {keep:"נשאר",archive:"לארכיון",recycle:"לסל המיחזור","":"טרם סומן"};
 const data = {items:[], sections:{}, picks:{}, finished:false};
 let section = "numbered", focus = "", currentPic = 0, queue = Promise.resolve(), timer, revision = 0;
+let folder = "";
 const values = new Map();
 const status = (text) => { el("status").textContent = text; };
 function element(tag, className, text) {
@@ -75,9 +76,13 @@ function save(v) {
 }
 function choose(v,d) {
   pending(); data.picks[v.id]={...mark(v),decision:d}; data.finished=false;
-  save(v); renderCard(); populate();
+  const all=listed();
+  const index=all.findIndex(item=>item.id===v.id);
+  save(v);
+  if(d && index>=0 && index<all.length-1) go(all[index+1].id,true);
+  else {renderCard(); populate();}
 }
-function sectionItems() {return data.items.filter(v=>v.section===section);}
+function sectionItems() {return data.items.filter(v=>v.section===section && (!folder || v.group===folder));}
 function listed() {
   const query=el("search").value.trim().toLocaleLowerCase("he");
   return sectionItems().filter(v=>(v.title+" "+v.code+" "+v.about).toLocaleLowerCase("he").includes(query) &&
@@ -88,7 +93,11 @@ function go(id,scroll=false) {
   if(scroll) el("card").scrollIntoView({block:"start"});
 }
 function populate() {
-  const all=listed(); const selected=sectionItems(); 
+  const all=listed(); const selected=sectionItems();
+  const groups=[...new Set(data.items.filter(v=>v.section===section).map(v=>v.group).filter(Boolean))];
+  const groupSelect=el("folder");
+  groupSelect.replaceChildren(...[["","כל התיקיות"],...groups.map(name=>[name,name])].map(([id,name])=>{const o=element("option","",name);o.value=id;return o;}));
+  groupSelect.value=folder;
   const counts={keep:0,archive:0,recycle:0};
   selected.forEach(v=>{const d=mark(v).decision;if(d)counts[d]++;});
   const count=counts.keep+counts.archive+counts.recycle;
@@ -178,7 +187,7 @@ async function boot() {
     for (const [id,label] of Object.entries(data.sections)) {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;
       const b=button(`${label} (${n})`,()=>{
-        pending();section=id;el("search").value="";el("undecided").checked=false;
+        pending();section=id;folder="";el("search").value="";el("undecided").checked=false;
         el("groups").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.section===section)));
         go(sectionItems()[0]?.id);
       });
@@ -186,6 +195,7 @@ async function boot() {
     }
     for(const k of ["search","undecided"]) el(k).addEventListener("input",()=>{if(!listed().some(v=>v.id===focus))go(listed()[0]?.id);else populate();});
     el("jump").addEventListener("change",()=>go(el("jump").value));
+    el("folder").addEventListener("change",()=>{folder=el("folder").value;go(listed()[0]?.id);});
     el("next").addEventListener("click",()=>go(listed()[listed().findIndex(v=>v.id===focus)+1]?.id,true));
     el("prev").addEventListener("click",()=>go(listed()[listed().findIndex(v=>v.id===focus)-1]?.id,true));
     el("finish").addEventListener("click",async()=>{
