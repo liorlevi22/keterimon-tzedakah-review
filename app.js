@@ -6,6 +6,18 @@ let section = "numbered", focus = "", currentPic = 0, queue = Promise.resolve(),
 let currentVariant = "";
 let folder = "";
 const values = new Map();
+const modelInfo = new Map();
+const modelParents = new Map();
+const sourceInfo = id => modelInfo.get(id) || data.previousItems?.[id];
+function previousChoiceTargets(id,pick){
+  for(const source of [pick.sourceVariant,pick.variant,pick.previousFor,id]){
+    if(!source)continue;
+    if(modelParents.has(source))return [modelParents.get(source)];
+    const targets=[data.aliases?.[source],...(data.relatedAliases?.[source]||[])].filter(Boolean);
+    if(targets.length)return [...new Set(targets)];
+  }
+  return [];
+}
 const status = (text) => { el("status").textContent = text; };
 function element(tag, className, text) {
   const n = document.createElement(tag);
@@ -20,21 +32,44 @@ function button(label, action, className = "") {
 }
 function mark(v) { return data.picks[v.id] || {decision:"",note:""}; }
 function earlierPicks(v) {
-  const ids=new Set([...Object.keys(data.aliases||{}),...Object.keys(data.relatedAliases||{})]);
+  const ids=new Set([...Object.keys(data.aliases||{}),...Object.keys(data.relatedAliases||{}),...Object.keys(data.picks)]);
   return [...ids]
-    .filter(old=>(data.aliases?.[old]===v.id || data.relatedAliases?.[old]?.includes(v.id)) && data.picks[old] && (data.picks[old].decision || data.picks[old].note))
-    .map(old=>({id:old,...data.picks[old],code:data.previousItems?.[old]?.code||""}));
+    .filter(old=>{
+      const pick=data.picks[old];
+      return old!==v.id && pick && (pick.decision || pick.note) && previousChoiceTargets(old,pick).includes(v.id);
+    })
+    .map(old=>{const pick=data.picks[old];return {id:old,...pick,code:sourceInfo(pick.sourceVariant||pick.variant||old)?.code||sourceInfo(old)?.code||""};});
 }
 const draftKey="keterimon-bank-review-v1";
 let publishedCatalog;
 function draft() { return JSON.parse(localStorage.getItem(draftKey) || '{"picks":{},"finished":false}'); }
+function preserveRetiredVariantChoices() {
+  const before=localStorage.getItem(draftKey);
+  let changed=false;
+  for(const item of data.items){
+    const pick=data.picks[item.id];
+    if(!pick?.variant)continue;
+    const allowed=new Set(item.variants?.map(v=>v.id)||[item.id]);
+    if(allowed.has(pick.variant))continue;
+    const base=item.id+"::"+pick.variant+"::previous";
+    let id=base,n=1;
+    while(data.picks[id])id=base+"-"+n++;
+    data.picks[id]={...pick,previousFor:item.id,sourceVariant:pick.variant};
+    delete data.picks[item.id];changed=true;
+  }
+  if(changed){
+    const state=draft();state.picks=data.picks;state.finished=false;data.finished=false;
+    localStorage.setItem(draftKey,JSON.stringify(state));
+    try{if(before && !localStorage.getItem(draftKey+"-before-source-migration"))localStorage.setItem(draftKey+"-before-source-migration",before);}catch(error){/* The complete prior choice remains in the main draft. */}
+  }
+}
 function downloadDraft() {
   pending();
   queue.then(()=>{
     const state=draft();
     const indexed=new Map(data.items.map(v=>[v.id,v]));
     const items=Object.entries(state.picks).filter(([,v])=>v.decision||v.note)
-      .map(([id,pick])=>{const previous=!indexed.has(id);const v=indexed.get(id)||data.previousItems?.[id];return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",previous,...pick};});
+      .map(([id,pick])=>{const previous=!!pick.previousFor||!indexed.has(id);const source=pick.sourceVariant||pick.variant||id;const v=sourceInfo(source)||sourceInfo(id);return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",previous,...pick};});
     const blob=new Blob([JSON.stringify({catalog:"Keterimon",finished:state.finished,items},null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const link=element("a");link.href=url;link.download="Keterimon-review.json";link.click();
@@ -43,7 +78,7 @@ function downloadDraft() {
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-sources").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-complete").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
@@ -224,6 +259,12 @@ async function boot() {
   try {
     const [catalog,draft]=await Promise.all([request("/api/catalog"),request("/api/draft")]);
     Object.assign(data,catalog,draft);
+    for(const item of data.items){
+      modelInfo.set(item.id,item);
+      modelParents.set(item.id,item.id);
+      for(const option of item.variants||[]){modelInfo.set(option.id,{...item,...option,title:option.title||item.title});modelParents.set(option.id,item.id);}
+    }
+    preserveRetiredVariantChoices();
     if(!data.sections[section]) section=Object.keys(data.sections)[0];
     for (const [id,label] of Object.entries(data.sections)) {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;
