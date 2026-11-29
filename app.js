@@ -3,6 +3,7 @@ const el = (id) => document.getElementById(id);
 const labels = {keep:"נשאר",archive:"לארכיון",recycle:"לסל המיחזור","":"טרם סומן"};
 const data = {items:[], sections:{}, picks:{}, finished:false};
 let section = "numbered", focus = "", currentPic = 0, queue = Promise.resolve(), timer, revision = 0;
+let currentVariant = "";
 let folder = "";
 const values = new Map();
 const status = (text) => { el("status").textContent = text; };
@@ -18,6 +19,12 @@ function button(label, action, className = "") {
   return b;
 }
 function mark(v) { return data.picks[v.id] || {decision:"",note:""}; }
+function earlierPicks(v) {
+  const ids=new Set([...Object.keys(data.aliases||{}),...Object.keys(data.relatedAliases||{})]);
+  return [...ids]
+    .filter(old=>(data.aliases?.[old]===v.id || data.relatedAliases?.[old]?.includes(v.id)) && data.picks[old] && (data.picks[old].decision || data.picks[old].note))
+    .map(old=>({id:old,...data.picks[old],code:data.previousItems?.[old]?.code||""}));
+}
 const draftKey="keterimon-bank-review-v1";
 let publishedCatalog;
 function draft() { return JSON.parse(localStorage.getItem(draftKey) || '{"picks":{},"finished":false}'); }
@@ -27,7 +34,7 @@ function downloadDraft() {
     const state=draft();
     const indexed=new Map(data.items.map(v=>[v.id,v]));
     const items=Object.entries(state.picks).filter(([,v])=>v.decision||v.note)
-      .map(([id,pick])=>{const v=indexed.get(id);return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",...pick};});
+      .map(([id,pick])=>{const previous=!indexed.has(id);const v=indexed.get(id)||data.previousItems?.[id];return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",previous,...pick};});
     const blob=new Blob([JSON.stringify({catalog:"Keterimon",finished:state.finished,items},null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const link=element("a");link.href=url;link.download="Keterimon-review.json";link.click();
@@ -36,7 +43,7 @@ function downloadDraft() {
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-sources").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
@@ -46,7 +53,7 @@ async function request(path, method="GET", body) {
   if(path==="/api/draft") return draft();
   const state=draft();
   if(path==="/api/pick" && method==="POST"){
-    state.picks[body.id]={decision:body.decision,note:body.note};
+    state.picks[body.id]={decision:body.decision,note:body.note,...(body.variant ? {variant:body.variant} : {})};
     state.finished=false;
   }else if(path==="/api/finish" && method==="POST"){
     state.finished=true;
@@ -79,7 +86,7 @@ function choose(v,d) {
   pending();
   const all=listed();
   const index=all.findIndex(item=>item.id===v.id);
-  data.picks[v.id]={...mark(v),decision:d}; data.finished=false;
+  data.picks[v.id]={...mark(v),decision:d,...(d && v.variants?.length ? {variant:currentVariant||v.variants[0].id} : {})}; data.finished=false;
   save(v);
   const next=d && index>=0 ? all.slice(index+1).find(item=>!mark(item).decision) : null;
   if(next) go(next.id,true);
@@ -92,7 +99,7 @@ function listed() {
     (!el("undecided").checked || (!v.locked && !mark(v).decision)));
 }
 function go(id,scroll=false) {
-  pending(); focus=id; currentPic=0; renderCard(); populate();
+  pending(); focus=id; currentPic=0; currentVariant=data.picks[id]?.variant||""; renderCard(); populate();
   if(scroll) el("card").scrollIntoView({block:"start"});
 }
 function populate() {
@@ -139,7 +146,9 @@ function renderCard() {
   const v=data.items.find(x=>x.id===focus);
   const card=el("card"); card.replaceChildren();
   if(!v) return;
-  const photo=v.pics[currentPic]||v.pics[0];
+  const variant=v.variants?.find(x=>x.id===currentVariant) || v.variants?.[0];
+  const shown=variant ? {...v,...variant} : v;
+  const photo=shown.pics[currentPic]||shown.pics[0];
   const stage=element("div","stage");
   const photoButton=button("",()=>{el("zoomImage").src=photo.src;el("zoomImage").alt=v.title+" · "+photo.label;el("zoom").showModal();},"openphoto");
   photoButton.setAttribute("aria-label","הגדלת תמונה · "+photo.label);
@@ -151,16 +160,43 @@ function renderCard() {
   const header=element("div","vid");
   header.append(element("div","",v.code),element("span","chip "+(mark(v).decision||"open"),v.locked?"גרסה סופית":labels[mark(v).decision]));
   body.append(header,element("h2","model-title",v.title));
+  if(v.variants?.length){
+    const labelText=v.variant_label||"מידה וסוג סגירה";
+    const label=element("label","note",labelText);
+    const select=element("select");select.setAttribute("aria-label","בחירת "+labelText);
+    v.variants.forEach(opt=>{const node=element("option","",opt.label+" · "+opt.code);node.value=opt.id;select.append(node);});
+    select.value=shown.id;
+    select.addEventListener("change",()=>{
+      currentVariant=select.value;currentPic=0;
+      renderCard();
+    });
+    label.append(select);body.append(label);
+    const savedVariant=v.variants.find(opt=>opt.id===mark(v).variant);
+    if(mark(v).decision && !savedVariant)
+      body.append(element("p","blurb","הסימון הקודם נשמר ללא גרסה מזוהה. כדי לשייך אותו לגרסה מסוימת יש לבחור החלטה מחדש."));
+    if(mark(v).decision && savedVariant && savedVariant.id!==shown.id)
+      body.append(element("p","blurb",`הסימון הקודם שייך לגרסה: ${savedVariant.label} · ${savedVariant.code}. כדי לסמן את הגרסה המוצגת יש לבחור החלטה מחדש.`));
+  }
   const pictures=element("div","tabs");
   const seenLabels=new Set();
-  v.pics.forEach((p,i)=>{
+  shown.pics.forEach((p,i)=>{
     const label=seenLabels.has(p.label)?p.label+" נוסף":p.label;
     seenLabels.add(p.label);
     const b=button(label,()=>{currentPic=i;renderCard();});
     b.setAttribute("aria-pressed",String(currentPic===i));pictures.append(b);
   });
   const stats=element("dl","stats");stats.id="readings";
-  body.append(element("p","blurb",v.about),stats);
+  body.append(element("p","blurb",shown.about),stats);
+  const oldPicks=earlierPicks(v);
+  if(oldPicks.length){
+    const notice=element("div","previous-picks");
+    notice.append(element("b","","סימונים קודמים שקשורים לפריט הזה"));
+    for(const old of oldPicks){
+      notice.append(element("p","",`${old.code ? old.code+" · " : ""}${labels[old.decision] || "הערה"}${old.note ? " · "+old.note : ""}`));
+    }
+    notice.append(element("p","","אפשר לבחור מחדש עבור הגרסה שמוצגת."));
+    body.append(notice);
+  }
   if(!v.locked){
     const field=element("label","note","הערה לדגם");
     const note=element("textarea");note.rows=2;note.value=mark(v).note;note.maxLength=2500;note.placeholder="מה לשמור או לתקן";
@@ -174,15 +210,15 @@ function renderCard() {
     const actions=element("div","decide");
     for(const d of ["keep","archive","recycle"]){
       const b=button(labels[d],()=>choose(v,d),d);
-      b.setAttribute("aria-pressed",String(d===mark(v).decision));actions.append(b);
+      b.setAttribute("aria-pressed",String(d===mark(v).decision && (!v.variants?.length || mark(v).variant===shown.id)));actions.append(b);
     }
     if(mark(v).decision) actions.append(button("בטל סימון",()=>choose(v,""),"undo"));
     body.append(field,actions);
   }
   const gallery=element("div","gallery");gallery.append(stage,pictures);
   card.append(gallery,body);
-  statBlock(v,values.get(v.id)||v);
-  if (!values.has(v.id)) request("/api/stats/"+v.id).then(s=>{values.set(v.id,s);if(v.id===focus)statBlock(v,s);}).catch(()=>{});
+  statBlock(shown,values.get(shown.id)||shown);
+  if (!values.has(shown.id)) request("/api/stats/"+shown.id).then(s=>{values.set(shown.id,s);if(v.id===focus && (!currentVariant || currentVariant===shown.id))statBlock(shown,s);}).catch(()=>{});
 }
 async function boot() {
   try {

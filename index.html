@@ -120,6 +120,8 @@ header h1{font-size:clamp(32px,5vw,58px);line-height:1.1;margin:0;letter-spacing
 .openphoto{border:0;background:none;cursor:zoom-in;display:block;padding:0;width:100%;height:100%;position:absolute;inset:0}
 .stage img{display:block;width:100%;height:100%;object-fit:contain;max-height:100%}
 .missing-photo{position:absolute;z-index:2;bottom:18px;inset-inline:0;text-align:center;color:#42392f;pointer-events:none}
+.previous-picks{background:#f3e8d6;border:1px solid #dac6a8;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.45}
+.previous-picks p{margin:5px 0}
 .tabs{margin:0;padding:8px;background:#f0e9dd}.body{padding:20px;min-width:0}
 .model-title{margin:8px 0;font-size:30px;line-height:1.16}
 .vid{display:flex;justify-content:space-between}.blurb{min-height:2.8em;line-height:1.5}
@@ -154,7 +156,7 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 </style><body class="bank">
 <main class="wrap">
 <header><span class="brand">אהבתיה</span><h1 id="familyTitle">קופות צדקה</h1></header>
-<p class="blurb">הסינון מתעדכן. מוצגות התיקיות הממוספרות והגביעים הסופיים. מקורות שנאספו וממתינים לזיהוי גרסה אינם מופיעים כרגע.</p>
+<p class="blurb">הרשימה מאחדת גרסאות שזוהו ומציגה תיקונים שאותרו במקורות קלוד וקודקס. בחלק מהכרטיסים יש בחירת מידה או סוג סט. מקורות שלא הוכרע הקשר שלהם לגרסה סופית נשמרו להשוואה ואינם מוצגים כגרסה סופית נוספת. <a href="./source-review.html">שני מארזי מקור להשוואה</a></p>
 <nav id="groups" class="groups" aria-label="קבוצות דגמים"></nav>
 <div class="tools"><input id="search" type="search" aria-label="חיפוש לפי שם או קוד" placeholder="חיפוש לפי שם או קוד">
 <select id="folder" aria-label="בחירת תיקייה"></select><select id="jump" aria-label="בחירת דגם"></select><label><input type="checkbox" id="undecided"> טרם סומנו</label></div>
@@ -167,4 +169,4 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 <p class="blurb">הטיוטה נשמרת בדפדפן הזה. אפשר להוריד את הבחירות כקובץ ולהעביר את הסיכום.</p>
 </main>
 <dialog id="zoom"><button type="button" id="closeZoom">סגירה</button><img id="zoomImage" alt=""></dialog>
-<script src="./app.js?v=review-20261129" defer></script></body></html>
+<script src="./app.js?v=review-20261129-sources" defer></script></body></html>
