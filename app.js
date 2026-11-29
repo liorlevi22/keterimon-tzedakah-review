@@ -25,8 +25,9 @@ function downloadDraft() {
   pending();
   queue.then(()=>{
     const state=draft();
-    const items=data.items.filter(v=>state.picks[v.id]?.decision || state.picks[v.id]?.note)
-      .map(v=>({id:v.id,family:v.section,folder:v.group,code:v.code,title:v.title,...state.picks[v.id]}));
+    const indexed=new Map(data.items.map(v=>[v.id,v]));
+    const items=Object.entries(state.picks).filter(([,v])=>v.decision||v.note)
+      .map(([id,pick])=>{const v=indexed.get(id);return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",...pick};});
     const blob=new Blob([JSON.stringify({catalog:"Keterimon",finished:state.finished,items},null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const link=element("a");link.href=url;link.download="Keterimon-review.json";link.click();
@@ -35,7 +36,7 @@ function downloadDraft() {
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=all-20261129").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
