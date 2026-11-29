@@ -78,7 +78,7 @@ function downloadDraft() {
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-complete").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-retained18").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
@@ -265,6 +265,8 @@ async function boot() {
       for(const option of item.variants||[]){modelInfo.set(option.id,{...item,...option,title:option.title||item.title});modelParents.set(option.id,item.id);}
     }
     preserveRetiredVariantChoices();
+    const excluded=new Set(data.excludedFromReview||[]);
+    data.items=data.items.filter(item=>!excluded.has(item.id));
     if(!data.sections[section]) section=Object.keys(data.sections)[0];
     for (const [id,label] of Object.entries(data.sections)) {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;
