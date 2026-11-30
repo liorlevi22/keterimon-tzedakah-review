@@ -5,6 +5,8 @@ const data = {items:[], sections:{}, picks:{}, finished:false};
 let section = "numbered", focus = "", currentPic = 0, queue = Promise.resolve(), timer, revision = 0;
 let currentVariant = "";
 let folder = "";
+let choosing = false;
+let editRevision = 0;
 const values = new Map();
 const modelInfo = new Map();
 const modelParents = new Map();
@@ -38,39 +40,38 @@ function earlierPicks(v) {
       const pick=data.picks[old];
       return old!==v.id && pick && (pick.decision || pick.note) && previousChoiceTargets(old,pick).includes(v.id);
     })
-    .map(old=>{const pick=data.picks[old];return {id:old,...pick,code:sourceInfo(pick.sourceVariant||pick.variant||old)?.code||sourceInfo(old)?.code||""};});
+    .map(old=>{const pick=data.picks[old];return {id:old,...pick,code:sourceInfo(pick.sourceVariant||pick.variant||pick.previousFor||old)?.code||sourceInfo(old)?.code||""};});
 }
-const draftKey="keterimon-bank-review-v1";
 let publishedCatalog;
-function draft() { return JSON.parse(localStorage.getItem(draftKey) || '{"picks":{},"finished":false}'); }
-function preserveRetiredVariantChoices() {
-  const before=localStorage.getItem(draftKey);
-  let changed=false;
-  for(const item of data.items){
+function draft() { return window.ReviewDraftStore.load(); }
+async function preserveRetiredVariantChoices() {
+  const candidates=data.items.filter(item=>{
     const pick=data.picks[item.id];
-    if(!pick?.variant)continue;
-    const allowed=new Set(item.variants?.map(v=>v.id)||[item.id]);
-    if(allowed.has(pick.variant))continue;
-    const base=item.id+"::"+pick.variant+"::previous";
-    let id=base,n=1;
-    while(data.picks[id])id=base+"-"+n++;
-    data.picks[id]={...pick,previousFor:item.id,sourceVariant:pick.variant};
-    delete data.picks[item.id];changed=true;
-  }
-  if(changed){
-    const state=draft();state.picks=data.picks;state.finished=false;data.finished=false;
-    localStorage.setItem(draftKey,JSON.stringify(state));
-    try{if(before && !localStorage.getItem(draftKey+"-before-source-migration"))localStorage.setItem(draftKey+"-before-source-migration",before);}catch(error){/* The complete prior choice remains in the main draft. */}
-  }
+    return pick?.variant && !(item.variants?.map(v=>v.id)||[item.id]).includes(pick.variant);
+  });
+  if(!candidates.length)return;
+  const state=await window.ReviewDraftStore.update(state=>{
+    for(const item of candidates){
+      const pick=state.picks[item.id];
+      if(!pick?.variant || (item.variants?.map(v=>v.id)||[item.id]).includes(pick.variant))continue;
+      const base=item.id+"::"+pick.variant+"::previous";
+      let id=base,n=1;
+      while(state.picks[id])id=base+"-"+n++;
+      state.picks[id]={...pick,previousFor:item.id,sourceVariant:pick.variant};
+      delete state.picks[item.id];state.finished=false;
+    }
+    return state;
+  },'preserve-retired-variants');
+  data.picks=state.picks;data.finished=state.finished;
 }
 function downloadDraft() {
   pending();
-  queue.then(()=>{
-    const state=draft();
+  queue.then(async()=>{
+    const state=await draft();
     const indexed=new Map(data.items.map(v=>[v.id,v]));
     const items=Object.entries(state.picks).filter(([,v])=>v.decision||v.note)
-      .map(([id,pick])=>{const previous=!!pick.previousFor||!indexed.has(id);const source=pick.sourceVariant||pick.variant||id;const v=sourceInfo(source)||sourceInfo(id);return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",previous,...pick};});
-    const blob=new Blob([JSON.stringify({catalog:"Keterimon",finished:state.finished,items},null,2)],{type:"application/json"});
+      .map(([id,pick])=>{const previous=!!pick.previousFor||!indexed.has(id);const source=pick.sourceVariant||pick.variant||pick.previousFor||id;const v=sourceInfo(source)||sourceInfo(id);return {id,family:v?.section||"",folder:v?.group||"",code:v?.code||"",title:v?.title||"",previous,...pick};});
+    const blob=new Blob([JSON.stringify({catalog:"Keterimon",formatVersion:2,exportedAt:new Date().toISOString(),finished:state.finished,items},null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const link=element("a");link.href=url;link.download="Keterimon-review.json";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -78,7 +79,7 @@ function downloadDraft() {
 }
 async function request(path, method="GET", body) {
   if(path==="/api/catalog") {
-    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261129-retained18").then(res=>{
+    if(!publishedCatalog)publishedCatalog=fetch("./catalog.json?v=review-20261130-durable").then(res=>{
       if(!res.ok)throw new Error("הגלריה לא נטענה");
       return res.json();
     });
@@ -86,24 +87,58 @@ async function request(path, method="GET", body) {
   }
   if(path.startsWith("/api/stats/")) return (await publishedCatalog).measurements[path.split("/").pop()];
   if(path==="/api/draft") return draft();
-  const state=draft();
+  let state;
   if(path==="/api/pick" && method==="POST"){
-    state.picks[body.id]={decision:body.decision,note:body.note,...(body.variant ? {variant:body.variant} : {})};
-    state.finished=false;
+    state=await window.ReviewDraftStore.savePick(body.id,{decision:body.decision,note:body.note,...(body.variant ? {variant:body.variant} : {})});
   }else if(path==="/api/finish" && method==="POST"){
-    state.finished=true;
+    state=await window.ReviewDraftStore.setFinished(true);
   }else{
     throw new Error("הפעולה אינה זמינה");
   }
-  localStorage.setItem(draftKey,JSON.stringify(state));
-  return {saved:true};
+  return {saved:true,state};
 }
 window.addEventListener("DOMContentLoaded",()=>{
   const exportButton=button("הורדת הבחירות",downloadDraft);
   exportButton.id="exportChoices";
   exportButton.style.marginInlineStart="8px";
   el("finish").after(exportButton);
+  const input=element('input');input.type='file';input.accept='.json,application/json';input.hidden=true;input.id='importChoicesFile';
+  const importButton=button('שחזור מקובץ בחירות',()=>input.click());importButton.id='importChoices';
+  exportButton.after(importButton,input);
+  input.addEventListener('change',async()=>{
+    const file=input.files?.[0];if(!file)return;
+    pending();
+    try{
+      await queue;
+      if(file.size>10000000)throw new Error('קובץ הבחירות גדול מדי.');
+      const result=await window.ReviewDraftStore.importChoices(JSON.parse(await file.text()));
+      data.picks=result.state.picks;data.finished=result.state.finished;
+      await preserveRetiredVariantChoices();renderCard();populate();
+      status(`שוחזרו ${result.added} סימונים. ${result.conflicts ? result.conflicts+' סימונים קיימים נשמרו ללא דריסה.' : 'הסימונים הקיימים נשמרו.'}`);
+    }catch(error){status('השחזור לא הושלם: '+error.message);}
+    finally{input.value='';}
+  });
 });
+
+function refreshSavedSummary(){
+  const summary=el('savedSummary'),list=el('savedChoices');if(!summary||!list)return;
+  const picks=Object.entries(data.picks).filter(([,pick])=>pick.decision||pick.note);
+  const current=new Set(data.items.map(item=>item.id));
+  const old=picks.filter(([id])=>!current.has(id)).length;
+  const saved=window.ReviewDraftStore.status();
+  const mode=saved.mode==='dual'?'כל סימון נשמר גם בעותק גיבוי במכשיר הזה.':saved.warning||'הבחירות נשמרות במכשיר הזה.';
+  summary.textContent=`${picks.length} סימונים שמורים בסך הכול${old ? ' · '+old+' מהם על גרסאות קודמות או דגמים שאינם בתצוגה' : ''}. ${mode}`;
+  list.replaceChildren();
+  for(const [id,pick]of picks){
+    const info=sourceInfo(pick.sourceVariant||pick.variant||pick.previousFor||id)||sourceInfo(id)||pick;
+    const row=element('div','saved-choice');
+    row.append(element('strong','',info?.title||info?.code||id),element('span','',labels[pick.decision]||'הערה בלבד'));
+    if(!current.has(id))row.append(element('small','',pick.conflictWith?'נמצא סימון שונה נוסף · שני הסימונים נשמרו':'סימון מקורי שנשמר · אינו מאשר גרסה אחרת'));
+    if(pick.note)row.append(element('p','',pick.note));
+    list.append(row);
+  }
+  if(!picks.length)list.append(element('p','','לא נמצאו סימונים שמורים בדפדפן הזה. ניתן לשחזר קובץ בחירות מדפדפן אחר.'));
+}
 
 function pending() {
   if (!timer) return;
@@ -111,21 +146,31 @@ function pending() {
 }
 function save(v) {
   const version=++revision;
+  const editedAt=editRevision;
   const pick={...mark(v),id:v.id};
   status("שומר את הסימון…");
   queue=queue.catch(()=>{}).then(()=>request("/api/pick","POST",pick));
-  queue.then(() => {if(version===revision) status("הסימון נשמר.");},
+  queue.then(result => {if(version===revision && editedAt===editRevision && !timer){data.picks=result.state.picks;data.finished=result.state.finished;populate();status(window.ReviewDraftStore.status().mode==='dual'?"הסימון נשמר עם עותק גיבוי.":"הסימון נשמר. "+window.ReviewDraftStore.status().warning);}},
              err => {if(version===revision) status(err.message+" · אפשר לסמן שוב כדי לנסות שנית.");});
+  return queue;
 }
-function choose(v,d) {
+async function choose(v,d) {
+  if(choosing)return;
+  choosing=true;
+  editRevision++;
   pending();
   const all=listed();
   const index=all.findIndex(item=>item.id===v.id);
+  const before=data.picks[v.id];
   data.picks[v.id]={...mark(v),decision:d,...(d && v.variants?.length ? {variant:currentVariant||v.variants[0].id} : {})}; data.finished=false;
-  save(v);
+  try{await save(v);}catch(error){
+    if(before)data.picks[v.id]=before;else delete data.picks[v.id];
+    renderCard();populate();choosing=false;return;
+  }
   const next=d && index>=0 ? all.slice(index+1).find(item=>!mark(item).decision) : null;
   if(next) go(next.id,true);
   else {renderCard(); populate();status(d ? "הבחירה נשמרת. הגעת לסוף התיקייה." : "הסימון בוטל.");}
+  choosing=false;
 }
 function sectionItems() {return data.items.filter(v=>v.section===section && (!folder || v.group===folder));}
 function listed() {
@@ -138,6 +183,7 @@ function go(id,scroll=false) {
   if(scroll) el("card").scrollIntoView({block:"start"});
 }
 function populate() {
+  refreshSavedSummary();
   const all=listed(); const selected=sectionItems();
   const groups=[...new Set(data.items.filter(v=>v.section===section).map(v=>v.group).filter(Boolean))];
   const groupSelect=el("folder");
@@ -236,6 +282,7 @@ function renderCard() {
     const field=element("label","note","הערה לדגם");
     const note=element("textarea");note.rows=2;note.value=mark(v).note;note.maxLength=2500;note.placeholder="מה לשמור או לתקן";
     note.addEventListener("input",()=>{
+      editRevision++;
       data.picks[v.id]={...mark(v),note:note.value};
       if(data.finished){data.finished=false;populate();}
       if(timer) clearTimeout(timer.timeout);
@@ -257,16 +304,23 @@ function renderCard() {
 }
 async function boot() {
   try {
-    const [catalog,draft]=await Promise.all([request("/api/catalog"),request("/api/draft")]);
-    Object.assign(data,catalog,draft);
+    const [catalog,storedDraft]=await Promise.all([request("/api/catalog"),request("/api/draft")]);
+    Object.assign(data,catalog,storedDraft);
     for(const item of data.items){
       modelInfo.set(item.id,item);
       modelParents.set(item.id,item.id);
       for(const option of item.variants||[]){modelInfo.set(option.id,{...item,...option,title:option.title||item.title});modelParents.set(option.id,item.id);}
     }
-    preserveRetiredVariantChoices();
+    await preserveRetiredVariantChoices();
     const excluded=new Set(data.excludedFromReview||[]);
     data.items=data.items.filter(item=>!excluded.has(item.id));
+    window.ReviewDraftStore.subscribe(async()=>{
+      if(timer)return;
+      const lastRevision=revision;
+      const lastEdit=editRevision;
+      try{await queue;const state=await draft();if(timer || lastEdit!==editRevision || lastRevision!==revision)return;data.picks=state.picks;data.finished=state.finished;renderCard();populate();}
+      catch(error){status(error.message);}
+    });
     if(!data.sections[section]) section=Object.keys(data.sections)[0];
     for (const [id,label] of Object.entries(data.sections)) {
       const n=section === id ? sectionItems().length : data.items.filter(v=>v.section===id).length;

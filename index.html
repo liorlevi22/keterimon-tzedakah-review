@@ -122,6 +122,9 @@ header h1{font-size:clamp(32px,5vw,58px);line-height:1.1;margin:0;letter-spacing
 .missing-photo{position:absolute;z-index:2;bottom:18px;inset-inline:0;text-align:center;color:#42392f;pointer-events:none}
 .previous-picks{background:#f3e8d6;border:1px solid #dac6a8;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.45}
 .previous-picks p{margin:5px 0}
+.saved-overview{padding:12px;background:#f1eadf;border:1px solid var(--line);border-radius:8px;font-size:14px;line-height:1.5}
+.saved-overview p{margin:0 0 7px}.saved-overview summary{cursor:pointer;font-weight:bold;padding:6px 0}
+#savedChoices{max-height:360px;overflow:auto}.saved-choice{padding:9px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:5px 12px;overflow-wrap:anywhere}.saved-choice small,.saved-choice p{flex-basis:100%;margin:0}.saved-choice strong{flex:1}
 .tabs{margin:0;padding:8px;background:#f0e9dd}.body{padding:20px;min-width:0}
 .model-title{margin:8px 0;font-size:30px;line-height:1.16}
 .vid{display:flex;justify-content:space-between}.blurb{min-height:2.8em;line-height:1.5}
@@ -158,6 +161,7 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 <header><span class="brand">אהבתיה</span><h1 id="familyTitle">קופות צדקה</h1></header>
 <p class="blurb">עיצוב אחד בכל כרטיס, לפי קובץ המקור העדכני שנמצא בהצלבה בין קלוד וקודקס. מידות, סוגי סגירה ונוסחי חריטה מופיעים בתוך הכרטיס המתאים. סטים הכוללים מוצרים שונים פוצלו לכרטיסים נפרדים. סימונים קודמים נשמרים להשוואה. זו גלריית בחירה; התאמה והדפסה פיזית אינן מאומתות כאן.</p>
 <nav id="groups" class="groups" aria-label="קבוצות דגמים"></nav>
+<section class="saved-overview" aria-label="הבחירות השמורות"><p id="savedSummary" role="status">טוען את הבחירות השמורות…</p><details><summary>כל הסימונים שלי, כולל גרסאות קודמות</summary><div id="savedChoices"></div></details></section>
 <div class="tools"><input id="search" type="search" aria-label="חיפוש לפי שם או קוד" placeholder="חיפוש לפי שם או קוד">
 <select id="folder" aria-label="בחירת תיקייה"></select><select id="jump" aria-label="בחירת דגם"></select><label><input type="checkbox" id="undecided"> טרם סומנו</label></div>
 <div class="bar"><span id="pos"></span><div class="track"><i id="prog"></i></div><span id="counts"></span></div>
@@ -166,7 +170,7 @@ dialog button{display:block;margin:0 0 6px auto;padding:7px 13px;cursor:pointer}
 <p id="status" class="status" role="status" aria-live="polite"></p>
 <section class="summary"><h2>דגמים בתיקייה</h2><div id="rows"></div></section>
 <p><button type="button" id="finish" disabled>סיימתי לסמן</button></p>
-<p class="blurb">הטיוטה נשמרת בדפדפן הזה. אפשר להוריד את הבחירות כקובץ ולהעביר את הסיכום.</p>
+<p class="blurb">הבחירות נשמרות אוטומטית במכשיר ובדפדפן הזה, עם עותק גיבוי נוסף כשניתן. למעבר למכשיר אחר אפשר להוריד את קובץ הבחירות ולשחזר אותו שם. איחוד דגמים אינו מוחק את הסימונים המקוריים.</p>
 </main>
 <dialog id="zoom"><button type="button" id="closeZoom">סגירה</button><img id="zoomImage" alt=""></dialog>
-<script src="./app.js?v=review-20261129-retained18" defer></script></body></html>
+<script src="./review-store.js?v=review-20261130-durable" defer></script><script src="./app.js?v=review-20261130-durable" defer></script></body></html>
